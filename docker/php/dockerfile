@@ -1,0 +1,42 @@
+FROM php:8.2-fpm
+
+# Instala dependências do sistema
+RUN apt-get update && apt-get install -y \
+    libpng-dev \
+    libonig-dev \
+    libxml2-dev \
+    zip \
+    unzip \
+    git \
+    curl \
+    librdkafka-dev \
+    libzip-dev \
+    && docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip \
+    && pecl install rdkafka \
+    && docker-php-ext-enable rdkafka \
+    && pecl install redis \
+    && docker-php-ext-enable redis \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Instala Composer
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+# Define diretório de trabalho
+WORKDIR /var/www
+
+# Copia só os arquivos do composer para cache de dependências
+COPY laravel/composer.json laravel/composer.lock ./
+
+# Copia o restante dos arquivos do projeto para dentro do container
+COPY laravel/ .
+
+# Instala dependências PHP com Composer (cacheável)
+RUN composer install --no-interaction --prefer-dist --optimize-autoloader
+
+# Cria diretórios de cache e storage e ajusta permissões
+RUN mkdir -p storage bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R 775 storage bootstrap/cache
+
+# Usa usuário www-data (mais seguro)
+USER www-data
